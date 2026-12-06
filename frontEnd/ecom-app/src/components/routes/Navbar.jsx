@@ -10,10 +10,11 @@ import Dropdown from "./Dropdown";
 import cartIcon from "../../images/cart1.png";
 import MatchHighlight from "../../utils/MatchHighlight";
 import './navbar.css'
-import useIsMobileOrTablet from "../hooks/useIsMobileOrTablet ";
+// import useIsMobileOrTablet from "../hooks/useIsMobileOrTablet ";
 import logo from '../../images/logo.png'
 import { tintFromHex } from "../../utils/tint";
-const apiUrl = process.env.REACT_APP_API_BASE_UR;
+import useDebounce from "../hooks/useDebounce";
+const apiUrl = process.env.REACT_APP_API_BASE_URL;
 
 
 
@@ -61,7 +62,7 @@ const Navbar = () => {
     return () => ro.disconnect()
   }, [])
 
-  const isMobileOrTablet = useIsMobileOrTablet(1024);
+  // const isMobileOrTablet = useIsMobileOrTablet(1024);
 
   // Load shipping info from localStorage
   useEffect(() => {

@@ -317,3 +317,15 @@
     padding: 8px 20px;
     margin: 0;
 }
+
+.size-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.size-chip {
+    min-width: 44px; padding: 8px 12px;
+    border: 1px solid #ddd; border-radius: 8px;
+    background: #fff; color: #131921; font-size: 0.9rem; cursor: pointer;
+}
+.size-chip.active { border-color: #fd4444; color: #fd4444; background: #fff5f5; }
+
+
+.mobile-sidebar { height: 100vh; height: 100dvh; visibility: hidden; transition: left 0.3s ease, visibility 0s linear 0.3s; }
+.mobile-sidebar.open { visibility: visible; transition: left 0.3s ease; } 

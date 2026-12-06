@@ -61,7 +61,7 @@
 .containerProduct {
     display: flex;
     margin: 1.5vmax auto;
-    width: 80%;
+    width: 100%;
     margin: auto;
     flex-wrap: wrap;
     justify-content: center;

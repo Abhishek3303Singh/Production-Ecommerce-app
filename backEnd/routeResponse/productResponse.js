@@ -235,18 +235,31 @@ exports.updateProduct = async (req, res) => {
     });
   }
 };
+
+const GENDER_ORDER = ['Men', 'Women', 'Boys', 'Girls', 'Kids', 'Unisex'];
+const SIZE_ORDER = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL'];
+const sizeRank = (s)=>{
+  const i = SIZE_ORDER.indexOf(String(s).toUpperCase())
+  return i === -1 ? 100 : i
+
+}
+const bySize = (a, b)=> sizeRank(a) - sizeRank(b) || String(a).localeCompare(String(b), undefined, {numeric:true})
+const byGender = (a, b) => GENDER_ORDER.indexOf(a) - GENDER_ORDER.indexOf(b)
+const cleanList = (v) =>(typeof v === 'string' ? v.split(',').map((s)=> s.trim()).filter(Boolean).slice(0, 20) : [])
+const EMPTY_FILTERS = {genders: [], productTypes: [], brands:[], sizes:[], colors:[], attributes:[]}
+
 exports.getAvailableFilters = async (req, res) => {
   try {
-    const { category, productType } = req.query;
-
-    if (!category || category === "All") {
-      return res.json({
-        status: "success",
-        data: { productTypes: [], brands: [], attributes: {} },
-      });
+    const category = typeof req.query.category === 'string' ? req.query.category : ''
+    if(!category || category == 'All'){
+      return res.json({status:'success', data:EMPTY_FILTERS})
     }
 
-    const cacheKey = `filters:${category}:${productType || "none"}`;
+    const gender = cleanList(req.query.gender)
+    const productType = cleanList(req.query.productType)
+
+    // const { category, productType } = req.query;
+    const cacheKey = `filters:${category}:${gender.join(',') || '-'}:${productType.join(',') || '-'}`;
     let cached = null;
     try {
       cached = await redisClient.get(cacheKey);
@@ -262,85 +275,48 @@ exports.getAvailableFilters = async (req, res) => {
       });
     }
 
-    let responseData;
+    const base={category}
+    const scoped = gender.length ? {...base , gender:{$in:gender}} : base
+    const full = productType.length ? {...scoped, productType:{$in:productType}} : null
+    const [genders, productTypes, facet] = await Promise.all([
+      ProductModels.distinct('gender', {...base, gender:{$nin:[null, '']}}),
+      ProductModels.distinct('productType', scoped),
+      full ?
+      ProductModels.aggregate([
+        {$match:full},
+        {$facet:{
+          brands:[{$group:{_id:'$brand'}}],
+          sizes:[
+            {$unwind:'$variants'},
+            {$match:{'variants.size':{$nin:[null, '']}, 'variants.stock':{$gt:0}}},
+            {$group:{_id:'$variants.size'}},
+          ],
+          colors:[
+            {$unwind:'$variants'},
+            {$match:{'variants.color':{$nin:[null, '']}, 'variants.stock':{$gt:0}}},
+            {$group:{_id:'$variants.color'}},
+          ],
+          attributes:[
+            {$project:{a:{$objectToArray:'$attributes'}}},
+            {$unwind:'$a'},
+            {$group:{_id: '$a.k', values:{$addToSet: '$a.v'}}},
+          ]
+        }}
+      ])
+      : Promise.resolve(null)
+    ])
     
+    const f = facet?.[0]
 
-    if (!productType) {
-      // Stage 1: only category chosen — return the product types within it
-      const productTypes = await ProductModels.distinct("productType", {
-        category,
-      });
-      responseData = {
-        productTypes: productTypes.sort(),
-        brands: [],
-        attributes: {},
-      };
-    } else {
-      // Stage 2: category + productType chosen — return brands/attributes scoped to BOTH
-      const productTypeArray = productType.split(",");
-      const match = {
-        category,
-        productType:
-          productTypeArray.length === 1
-            ? productTypeArray[0]
-            : { $in: productTypeArray },
-      };
+    const responseData = {
+      genders:genders.sort(bySize),
+      productTypes:productTypes.sort(),
+      brands:f ? f.brands.map((b)=>b._id).sort():[],
+      sizes: f ? f.sizes.map((s)=>s._id).sort(bySize):[],
+      colors: f ? f.colors.map((c)=>c._id).sort():[],
+      attributes: f ? Object.fromEntries(f.attributes.map((a)=>[a._id, a.values.sort()])) : {},
 
-      // const brands = await ProductModels.distinct("brand", match);
-
-      const [attributeAgg] = await ProductModels.aggregate([
-        { $match: match },
-        {
-          $facet: {
-            brands: [{ $group: { _id: "$brand" } }],
-            genders: [
-              { $match: { genders: { $nin: [null, ""] } } },
-              { $group: { _id: "$gender" } },
-            ],
-            size: [
-              { $unwind: "$variants" },
-              { $match: { "variants.size": { $nin: [null, ""] } } },
-              { $group: { _id: "$variants.size" } },
-            ],
-            colors: [
-              { $unwind: "$variants" },
-              { $match: { "variants.color": { $nin: [null, ""] } } },
-              { $group: { _id: "$variants.color" } },
-            ],
-            attributes: [
-              {
-                $project: {
-                  attributesArray: { $objectToArray: "$attributes" },
-                },
-              },
-              { $unwind: "$attributesArray" },
-              {
-                $group: {
-                  _id: "$attributesArray.k",
-                  values: { $addToSet: "$attributesArray.v" },
-                },
-              },
-            ],
-          },
-        },
-      ]);
-
-      // const attributes = attributeAgg.reduce((acc, item) => {
-      //   acc[item._id] = item.values.sort();
-      //   return acc;
-      // }, {});
-
-      responseData = { 
-        productTypes: [],
-         brands: attributeAgg.brands.map((b)=>b._id).sort(),
-         genders:attributeAgg.genders.map((g)=>g._id).sort(),
-         size:attributeAgg.size.map((s)=>s._id).sort(),
-         colors:attributeAgg.colors.map((c)=>c._id).sort(),
-         attributes:Object.fromEntries(attributeAgg.attributes.map((a)=>[a._id, a.values.sort()]))
-         
-        };
-    }
-
+    };
     try {
       await redisClient.setEx(cacheKey, 300, JSON.stringify(responseData));
     } catch (e) {

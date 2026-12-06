@@ -6,8 +6,11 @@ export const FilterProvider = ({children})=>{
         price : [0, 50000],
         category: "",
         ratings: 0,
+        gender:'',
         productType: "",
         brand: "",
+        size:'',
+        color:'',
         attributes: {},
     })
     const updateFilters = useCallback((newFilters)=>{

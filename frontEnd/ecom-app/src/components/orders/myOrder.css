@@ -58,7 +58,7 @@
 .order-card-img {
     flex-shrink: 0;
     width: 64px;
-    height: 64px;
+    /* height: 64px; */
     border-radius: 8px;
     overflow: hidden;
     background: #f7f7f7;
@@ -219,7 +219,7 @@
 
     .order-card-img {
         width: 54px;
-        height: 54px;
+        /* height: 54px; */
     }
 
     .order-card-title {
